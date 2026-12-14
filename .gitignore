@@ -1,0 +1,22 @@
+# Obsidian per-device state
+.obsidian/workspace*.json
+.obsidian/cache
+.trash/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Website build artifacts
+node_modules/
+1-WebSite/dist/
+1-WebSite/public/content/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
