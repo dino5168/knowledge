@@ -6,6 +6,7 @@ import { parseNote } from './content/frontmatter.ts'
 import { createAssetResolver, createNoteResolver } from './content/links.ts'
 import { buildManifest } from './content/manifest.ts'
 import { renderMarkdown } from './content/markdown.ts'
+import { buildSearchIndex } from './content/search.ts'
 
 const WEBSITE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const VAULT_ROOT = path.resolve(WEBSITE_ROOT, '..')
@@ -14,6 +15,8 @@ export const CONTENT_OUT = path.join(WEBSITE_ROOT, 'public', 'content')
 export interface ContentBuild {
   manifest: Manifest
   notes: NoteContent[]
+  /** Serialized MiniSearch index (`search-index.json`). */
+  searchIndex: string
   /** Vault-relative paths of images referenced by notes. */
   assets: string[]
   warnings: string[]
@@ -29,7 +32,7 @@ export interface ContentBuild {
  *   now: Clock injection for deterministic tests.
  *
  * Returns:
- *   Manifest, rendered notes, referenced assets and all warnings.
+ *   Manifest, rendered notes, search index, referenced assets and all warnings.
  */
 export async function compileContent(vaultRoot: string, now: Date = new Date()): Promise<ContentBuild> {
   const { manifest, warnings } = await buildManifest(vaultRoot, now)
@@ -62,7 +65,10 @@ export async function compileContent(vaultRoot: string, now: Date = new Date()):
     backlinks: backlinks.get(r.meta.id) ?? [],
   }))
 
-  return { manifest, notes, assets: [...assetResolver.used].sort(), warnings }
+  const sources = rendered.map((r) => ({ id: r.meta.id, toc: r.toc, text: r.text }))
+  const searchIndex = JSON.stringify(buildSearchIndex(manifest, sources))
+
+  return { manifest, notes, searchIndex, assets: [...assetResolver.used].sort(), warnings }
 }
 
 /**
@@ -72,12 +78,13 @@ export async function compileContent(vaultRoot: string, now: Date = new Date()):
  *   Number of warnings emitted (warnings never fail the build).
  */
 export async function buildContent(): Promise<number> {
-  const { manifest, notes, assets, warnings } = await compileContent(VAULT_ROOT)
+  const { manifest, notes, searchIndex, assets, warnings } = await compileContent(VAULT_ROOT)
 
   // Start clean so deleted / renamed notes and images never linger in the deploy.
   await rm(CONTENT_OUT, { recursive: true, force: true })
   await mkdir(path.join(CONTENT_OUT, 'notes'), { recursive: true })
   await writeFile(path.join(CONTENT_OUT, 'manifest.json'), JSON.stringify(manifest))
+  await writeFile(path.join(CONTENT_OUT, 'search-index.json'), searchIndex)
   await Promise.all(
     notes.map((n) => writeFile(path.join(CONTENT_OUT, 'notes', `${n.meta.id}.json`), JSON.stringify(n))),
   )

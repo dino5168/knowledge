@@ -23,6 +23,8 @@ export interface RenderOutput {
   toc: TocItem[]
   /** Ids of notes linked from this note, in first-seen order, deduplicated. */
   linkIds: string[]
+  /** Plain text of the rendered body (for the search index). */
+  text: string
   warnings: string[]
 }
 
@@ -45,7 +47,7 @@ const SCHEME_RE = /^[a-z][a-z\d+.-]*:/i
  *   HTML, h2/h3 TOC, outgoing note ids and non-fatal warnings.
  */
 export async function renderMarkdown(body: string, ctx: RenderContext): Promise<RenderOutput> {
-  const out: RenderOutput = { html: '', toc: [], linkIds: [], warnings: [] }
+  const out: RenderOutput = { html: '', toc: [], linkIds: [], text: '', warnings: [] }
 
   const file = await unified()
     .use(remarkParse)
@@ -54,6 +56,8 @@ export async function renderMarkdown(body: string, ctx: RenderContext): Promise<
     .use(remarkRehype)
     .use(rehypeSlug)
     .use(rehypeCollectToc, out.toc)
+    // Before Shiki, so code blocks are still plain text nodes.
+    .use(rehypeCollectText, out)
     .use(rehypeShiki, {
       themes: { light: 'github-light', dark: 'github-dark' },
       // Emit only CSS variables; index.css picks light/dark by the `.dark` class.
@@ -234,6 +238,30 @@ function rehypeCollectToc(toc: TocItem[]) {
       toc.push({ depth: node.tagName === 'h2' ? 2 : 3, id, text: textOf(node).trim() })
       return SKIP
     })
+  }
+}
+
+// Elements whose text must not run into the next block; inline elements join without a gap
+// so `**提示**工程` still yields the `示工` bigram.
+const BLOCK_TAGS = new Set([
+  'p', 'div', 'pre', 'blockquote', 'li', 'ul', 'ol', 'table', 'tr', 'td', 'th',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr',
+])
+
+function rehypeCollectText(out: RenderOutput) {
+  return (tree: HastRoot) => {
+    const parts: string[] = []
+    const walk = (node: ElementContent) => {
+      if (node.type === 'text') parts.push(node.value)
+      else if (node.type === 'element') {
+        const block = BLOCK_TAGS.has(node.tagName)
+        if (block) parts.push('\n')
+        node.children.forEach(walk)
+        if (block) parts.push('\n')
+      }
+    }
+    for (const child of tree.children) if (child.type === 'element' || child.type === 'text') walk(child)
+    out.text = parts.join('').replace(/\s+/g, ' ').trim()
   }
 }
 
