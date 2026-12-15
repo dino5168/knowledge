@@ -1,14 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   allNotes,
   countNotes,
   findCategory,
   findNote,
   findSub,
-  loadManifest,
+  isNoteContent,
+  type loadManifest,
+  loadNoteContent,
   recentNotes,
 } from './manifest'
-import type { Manifest, NoteMeta } from './types'
+import type { Manifest, NoteContent, NoteMeta } from './types'
 
 const note = (slug: string, updated: string | null, created: string | null = null): NoteMeta => ({
   id: slug,
@@ -60,17 +62,48 @@ describe('lookups', () => {
 })
 
 describe('loadManifest', () => {
+  // The request is memoised per module instance; reload the module for isolation.
+  let load: typeof loadManifest
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ loadManifest: load } = await import('./manifest'))
+  })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('returns parsed manifest', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(manifest))))
-    await expect(loadManifest()).resolves.toEqual(manifest)
+  it('returns parsed manifest and shares one request between callers', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(manifest)))
+    vi.stubGlobal('fetch', fetchMock)
+    const [a, b] = await Promise.all([load(), load()])
+    expect(a).toEqual(manifest)
+    expect(b).toBe(a)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('throws on HTTP error and malformed payload', async () => {
+  it('throws on HTTP error and malformed payload without caching failures', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })))
-    await expect(loadManifest()).rejects.toThrow('HTTP 404')
+    await expect(load()).rejects.toThrow('HTTP 404')
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{"x":1}')))
-    await expect(loadManifest()).rejects.toThrow('格式錯誤')
+    await expect(load()).rejects.toThrow('格式錯誤')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(manifest))))
+    await expect(load()).resolves.toEqual(manifest)
+  })
+})
+
+describe('loadNoteContent', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const content: NoteContent = { meta: note('a', null), html: '<p>x</p>', toc: [], links: [], backlinks: [] }
+
+  it('fetches the note json by id', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify(content)))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(loadNoteContent('abc123')).resolves.toEqual(content)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/content/notes/abc123.json')
+  })
+
+  it('rejects malformed payloads', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"html":1}')))
+    await expect(loadNoteContent('x')).rejects.toThrow('格式錯誤')
+    expect(isNoteContent(null)).toBe(false)
   })
 })

@@ -18,4 +18,16 @@ updated: 2026-12-14
 - **Few-shot 範例**：用 1–3 個範例固定輸出風格。
 - **指定格式**：JSON schema、Markdown 標題結構等。
 
+## 範例
+### System prompt
+```python
+messages = [
+    {"role": "system", "content": "你是資深技術編輯，回答使用繁體中文。"},
+    {"role": "user", "content": "用三點說明 RAG 的優點。"},
+]
+```
+
+> [!tip] 迭代
+> 先固定輸出格式，再調整語氣與細節，見 [[RAG 概述#流程|RAG 流程]]。
+
 延伸閱讀：[[RAG 概述]]

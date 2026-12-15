@@ -5,6 +5,7 @@ import { CategoryPage } from '@/routes/category'
 import { HomePage } from '@/routes/home'
 import { NotFound } from '@/routes/not-found'
 import { NotePage } from '@/routes/note'
+import { noteLoader } from '@/routes/note-loader'
 import { RootError } from '@/routes/root-error'
 import { RootLayout } from '@/routes/root-layout'
 import { SubCategoryPage } from '@/routes/sub-category'
@@ -22,7 +23,7 @@ export const router = createBrowserRouter([
       { index: true, Component: HomePage },
       { path: ':category', Component: CategoryPage },
       { path: ':category/:sub', Component: SubCategoryPage },
-      { path: ':category/:sub/:note', Component: NotePage },
+      { path: ':category/:sub/:note', loader: noteLoader, Component: NotePage },
       { path: '*', Component: NotFound },
     ],
   },

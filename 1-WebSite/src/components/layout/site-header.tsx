@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useManifest } from '@/content/use-manifest'
 import { SITE_NAME } from '@/lib/site'
+import { toggleTheme } from '@/lib/theme'
 import { MegaMenu } from './mega-menu'
 
 /**
@@ -23,13 +24,8 @@ export function SiteHeader() {
         <div className="min-w-0 flex-1">
           <MegaMenu categories={categories} />
         </div>
-        {/* Persistence + system preference arrive with dark mode in P2. */}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="切換主題"
-          onClick={() => document.documentElement.classList.toggle('dark')}
-        >
+        {/* Icons swap via the `dark:` variant, so no React state is needed. */}
+        <Button variant="ghost" size="icon" aria-label="切換主題" onClick={() => toggleTheme()}>
           <SunIcon className="hidden dark:block" />
           <MoonIcon className="dark:hidden" />
         </Button>
